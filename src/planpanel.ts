@@ -25,6 +25,8 @@ import {
   type SkipWhy,
 } from './plan';
 import { PlanStore, storedKeys } from './planstore';
+import { LivePanel } from './livepanel';
+import type { TranscriberFactory } from './transcribe';
 
 type Writer = { write(d: Blob): Promise<void>; close(): Promise<void> };
 type OpenWriter = (name: string) => Promise<Writer | null>;
@@ -33,6 +35,8 @@ export interface PlanHost {
   root: HTMLElement;
   boardId: string;
   now: () => number; // 판 시계 (사건 기록과 같은 시계)
+  recStartedAt?: () => number | null; // 녹화 시작 (전사 시각 0). 없으면 전사 시작
+  transcriber?: TranscriberFactory; // 시험·다른 엔진용 (기본: 브라우저 음성 인식)
 }
 
 const STAR = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.5l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7z" fill="currentColor" fill-opacity="var(--star-fill, 0)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
@@ -49,6 +53,7 @@ export class PlanPanel {
   private expanded = new Set<string>();
   private lastOpen: { open: OpenWriter; name: string } | null = null;
   private input!: HTMLInputElement;
+  readonly live: LivePanel; // 실시간 전사 줄 (기본 꺼짐)
 
   constructor(private host: PlanHost) {
     this.btn = h('button', { type: 'button', class: 'plan-btn', title: '수업 계획 체크 목록 (선생님 화면에만)' }, '계획') as HTMLButtonElement;
@@ -65,6 +70,16 @@ export class PlanPanel {
     }
     this.s = this.store.forBoard(host.boardId);
     this.open = !!this.s; // 새로고침 전에 계획이 있었으면 바로 다시 보인다
+    this.live = new LivePanel({
+      boardId: host.boardId,
+      now: host.now,
+      recStartedAt: () => host.recStartedAt?.() ?? null,
+      lesson: () => (this.s ? { student: this.s.plan.lesson.student, date: this.s.plan.lesson.date } : null),
+      items: () => (this.s ? allItems(this.s).map((x) => ({ id: x.id, text: x.text, follow_up: x.follow_up, keys: x.keys })) : []),
+      openIds: () => new Set(this.s ? allItems(this.s).filter((x) => stateOf(this.s!, x.id).status !== 'done').map((x) => x.id) : []),
+      changed: () => this.render(),
+      factory: host.transcriber,
+    });
     this.render();
   }
 
@@ -81,8 +96,11 @@ export class PlanPanel {
   }
 
   private commit(next: PlanSession) {
+    const rekey = !this.s || this.s.plan.lesson.student !== next.plan.lesson.student || this.s.plan.lesson.date !== next.plan.lesson.date;
     this.s = next;
     if (!this.store.save(next, this.host.boardId)) toast('이 기기에 체크를 저장하지 못했어요 (이 창을 닫기 전까지는 남아요)', 4000);
+    if (rekey) this.live?.rekey();
+    this.live?.planChanged();
     this.render();
     if (this.review) this.paintReview();
   }
@@ -107,6 +125,7 @@ export class PlanPanel {
     this.store.detach(this.host.boardId);
     this.s = null;
     this.closeReview();
+    this.live.rekey();
     this.render();
   }
 
@@ -116,8 +135,13 @@ export class PlanPanel {
 
   // ---------- 칸 ----------
   private render() {
+    if (!this.live) return; // 만드는 중
     const s = this.s;
     const c = s ? counts(s) : null;
+    // 전사 제안으로 다시 그려도 치던 한 줄은 그대로
+    const prevIn = this.body.querySelector('.plan-add-in') as HTMLInputElement | null;
+    const typing = prevIn ? { v: prevIn.value, focus: document.activeElement === prevIn, a: prevIn.selectionStart, b: prevIn.selectionEnd } : null;
+    const listScroll = (this.body.querySelector('.plan-list') as HTMLElement | null)?.scrollTop || 0;
     this.btn.textContent = c ? `계획 ${c.done}/${c.total}` : '계획';
     this.btn.classList.toggle('on', this.open);
     this.panel.hidden = !this.open;
@@ -126,13 +150,13 @@ export class PlanPanel {
     const close = h('button', { type: 'button', class: 'plan-x', title: '접기', 'aria-label': '계획 칸 접기' }, '접기');
     close.addEventListener('click', () => this.toggle(false));
     if (!s) {
-      this.body.append(h('div', { class: 'plan-head' }, h('b', {}, '수업 계획'), close), this.dropZone());
+      this.body.append(h('div', { class: 'plan-head' }, h('b', {}, '수업 계획'), close), this.dropZone(), this.live.el);
       return;
     }
     const L = s.plan.lesson;
     const cap = [L.level_cap?.grammar_unit ? `문형 ${L.level_cap.grammar_unit}까지` : '', L.level_cap?.vocab_max ? `낱말 L${L.level_cap.vocab_max}까지` : ''].filter(Boolean).join(' · ');
     const meta = [L.student, L.date.slice(5).replace('-', '/') + (L.start ? ' ' + L.start : ''), L.no ? `#${L.no}` : '', cap].filter(Boolean).join(' · ');
-    this.body.append(h('div', { class: 'plan-head' }, h('b', {}, `수업 계획 ${c!.done}/${c!.total}`), close), h('p', { class: 'plan-meta' }, meta));
+    this.body.append(h('div', { class: 'plan-head' }, h('b', {}, `수업 계획 ${c!.done}/${c!.total}`), close), h('p', { class: 'plan-meta' }, meta), this.live.el);
     const list = h('div', { class: 'plan-list' });
     const kinds: ItemKind[] = [...PLAN_KINDS, 'adhoc'];
     for (const k of kinds) {
@@ -165,6 +189,18 @@ export class PlanPanel {
     const off = h('button', { type: 'button', class: 'linkish plan-unload', title: '이 판에서 계획을 내려요 (체크는 이 기기에 남아요)' }, '계획 내리기');
     off.addEventListener('click', () => this.unload());
     this.body.append(list, h('div', { class: 'plan-add' }, this.input), h('div', { class: 'plan-foot' }, reviewBtn, off));
+    list.scrollTop = listScroll;
+    if (typing) {
+      this.input.value = typing.v;
+      if (typing.focus) {
+        this.input.focus();
+        try {
+          this.input.setSelectionRange(typing.a, typing.b);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
   }
 
   private row(it: PlanItem): HTMLElement {
@@ -185,7 +221,20 @@ export class PlanPanel {
     const star = h('button', { type: 'button', class: 'plan-star' + (st.liked ? ' on' : ''), title: st.liked ? '좋음 표시 지우기' : '좋았던 것', 'aria-label': '좋음', 'aria-pressed': String(st.liked) });
     star.innerHTML = STAR;
     star.addEventListener('click', () => this.do(it.id, st.liked ? 'unlike' : 'like'));
-    const row = h('div', { class: 'plan-item', 'data-id': it.id, 'data-status': st.status }, h('label', { class: 'plan-cbw' }, cb), txt, doing, star);
+    const sugg = st.status !== 'done' && this.live.isSuggested(it.id);
+    const cls = 'plan-item' + (sugg ? ' plan-sugg' : '') + (st.status !== 'done' && this.live.isNow(it.id) ? ' plan-now' : '');
+    const row = h('div', { class: cls, 'data-id': it.id, 'data-status': st.status }, h('label', { class: 'plan-cbw' }, cb), txt, doing, star);
+    if (sugg) {
+      // 전사에서 '한 것 같음' — 흐리게만. 선생님이 '맞아요'를 눌러야 체크된다. '아니에요'는 이 수업에서 다시 안 나온다
+      const yes = h('button', { type: 'button', class: 'plan-sugg-yes', title: '했음으로 체크' }, '맞아요');
+      yes.addEventListener('click', () => {
+        this.live.accepted(it.id);
+        this.do(it.id, 'done');
+      });
+      const no = h('button', { type: 'button', class: 'linkish plan-sugg-no', title: '이 항목은 이 수업에서 다시 묻지 않아요' }, '아니에요');
+      no.addEventListener('click', () => this.live.dismissed(it.id));
+      row.append(h('div', { class: 'plan-sugg-line' }, h('span', {}, '한 것 같음'), yes, no));
+    }
     if (this.expanded.has(it.id)) {
       const more = h('div', { class: 'plan-more' });
       if (it.follow_up) more.append(h('p', {}, '이어서: ' + it.follow_up));
@@ -330,7 +379,13 @@ export class PlanPanel {
     return name;
   }
 
+  // 수업 끝: 전사가 있으면 _rec.json 옆에 _live_transcript.json (없으면 아무것도 안 한다)
+  writeTranscriptSidecar(recMeta: string, open: OpenWriter | null, attach: ((name: string, blob: Blob) => Promise<void>) | null) {
+    return this.live.writeSidecar(recMeta, open, attach);
+  }
+
   destroy() {
+    this.live.destroy();
     this.closeReview();
     this.panel.remove();
     this.host.root.classList.remove('plan-open');

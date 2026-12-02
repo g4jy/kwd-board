@@ -24,6 +24,7 @@ export interface PlanItem {
   follow_up?: string;
   source?: string;
   note?: string;
+  keys?: string[]; // 전사 맞추기용 핵심 낱말 (선택, 12/02 3단계)
 }
 export interface PlanLesson {
   student: string; // 학생 번호 (S000 꼴)
@@ -123,6 +124,10 @@ export function parsePlan(input: unknown): Plan {
     for (const k of ['follow_up', 'source', 'note'] as const) {
       const v = str(r[k]);
       if (v) it[k] = v;
+    }
+    if (Array.isArray(r.keys)) {
+      const keys = [...new Set(r.keys.map((x) => str(x, 30)).filter(Boolean))].slice(0, 12);
+      if (keys.length) it.keys = keys;
     }
     items.push(it);
   });

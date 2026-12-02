@@ -239,7 +239,7 @@ export class BoardScreen {
     // 12/02: 카메라만 보기 단추 · 수업 계획 칸 — 선생님에게만. 계획은 학생 기기·판 문서로 가지 않는다
     if (this.role === 'teacher') {
       if (this.classroom?.call) this.camOnly = new CamOnlyToggle(this.store, this.classroom.call);
-      this.planPanel = new PlanPanel({ root: this.root, boardId: this.params.id, now: () => this.store.now() });
+      this.planPanel = new PlanPanel({ root: this.root, boardId: this.params.id, now: () => this.store.now(), recStartedAt: () => Number((this.store.meta.get('recording') as { startedAt?: number } | undefined)?.startedAt) || null });
       topLeft.append(this.planPanel.btn);
     }
     topLeft.append(this.timerEl);
@@ -2724,13 +2724,22 @@ export class BoardScreen {
 
   // 12/02: 수업 계획을 쓴 수업이면 녹화 _rec.json 옆에 체크 상태 사본(<녹화 이름>_plan_review.json, phase=lesson_end).
   // 계획이 없으면 아무것도 안 한다. 실패해도 녹화·판 기록 저장에는 영향 없음
+  // 12/02 3단계: 실시간 전사를 쓴 수업이면 같은 자리에 <녹화 이름>_live_transcript.json 도. 전사가 없으면 아무것도 안 한다
   private async planSidecar(open: Parameters<PlanPanel['writeSidecar']>[1], sid: string) {
     const meta = (this.store.meta.get('recording') as { files?: { meta?: string } } | undefined)?.files?.meta || '';
-    if (!this.planPanel?.session() || !meta) return;
+    if (!this.planPanel || !meta) return;
+    const attach = sid ? (n: string, b: Blob) => attachFile(sid, n, b) : null;
+    if (this.planPanel.session()) {
+      try {
+        await this.planPanel.writeSidecar(meta, open, attach);
+      } catch (e) {
+        console.warn('plan sidecar', e);
+      }
+    }
     try {
-      await this.planPanel.writeSidecar(meta, open, sid ? (n, b) => attachFile(sid, n, b) : null);
+      await this.planPanel.writeTranscriptSidecar(meta, open, attach);
     } catch (e) {
-      console.warn('plan sidecar', e);
+      console.warn('live transcript sidecar', e);
     }
   }
 
