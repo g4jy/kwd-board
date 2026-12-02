@@ -19,6 +19,8 @@ import { loadMemory, cacheSet, normalize, headerLines, vocabNote, SAMPLE_MEMORY,
 import { forgetClassCode, isClassCode, folderForBoard, listStudents, rememberBoardFolder, folderState, reopenFolder, briefFor, loadPack, buildMemory, readPackFile, isDemo, saveToStudentFolder, makeLessonDir, openStudentWriter, readStudentVerify, type StudentPack, type PackFile } from './kwdfolder';
 import { annotatedWorksheet } from './wsexport';
 import { Classroom } from './classroom';
+import { CamOnlyToggle } from './camonly';
+import { PlanPanel } from './planpanel';
 import { renderStudentPanel, cachedHistory, cacheHistory, verifyCount, type SplitSeg, type PanelTab } from './studentpanel';
 import { hwConfig, setHwConfig, hwMedia, historyFromApp, type VerifyRec } from './homework';
 import { h, download, downloadBlob, fmtDate, fmtClock, toast, EMBEDDED } from './ui';
@@ -93,6 +95,8 @@ export class BoardScreen {
   private panel: HTMLElement | null = null;
   private memPanel: HTMLElement | null = null;
   private classroom: Classroom | null = null;
+  private camOnly: CamOnlyToggle | null = null; // 카메라만 보기 단추 (선생님)
+  private planPanel: PlanPanel | null = null; // 수업 계획 칸 (선생님 화면만, 이 기기에만)
   private memBtn!: HTMLElement;
   private singleNav!: HTMLElement;
   private saveDot!: HTMLElement;
@@ -232,8 +236,14 @@ export class BoardScreen {
         meta: () => ({ student: this.studentNo() || null, student_folder: this.packFolder ? 'PC_ONLY' : null, lesson_no: this.pack?.brief?.next_lesson || null, packet_id: this.pack?.packet?.packet_id || null }),
       });
     }
+    // 12/02: 카메라만 보기 단추 · 수업 계획 칸 — 선생님에게만. 계획은 학생 기기·판 문서로 가지 않는다
+    if (this.role === 'teacher') {
+      if (this.classroom?.call) this.camOnly = new CamOnlyToggle(this.store, this.classroom.call);
+      this.planPanel = new PlanPanel({ root: this.root, boardId: this.params.id, now: () => this.store.now() });
+      topLeft.append(this.planPanel.btn);
+    }
     topLeft.append(this.timerEl);
-    const topRight = h('div', { class: 'top-right' }, ...(this.role === 'teacher' && this.classroom?.lessonBtn ? [this.classroom.lessonBtn, ...(this.classroom.meterEl ? [this.classroom.meterEl] : []), ...(this.classroom.micBtn ? [this.classroom.micBtn] : []), ...(this.classroom.savedBtn ? [this.classroom.savedBtn] : [])] : []), ...(this.role === 'teacher' ? [lookBtn] : []), this.memBtn);
+    const topRight = h('div', { class: 'top-right' }, ...(this.camOnly ? [this.camOnly.btn] : []), ...(this.role === 'teacher' && this.classroom?.lessonBtn ? [this.classroom.lessonBtn, ...(this.classroom.meterEl ? [this.classroom.meterEl] : []), ...(this.classroom.micBtn ? [this.classroom.micBtn] : []), ...(this.classroom.savedBtn ? [this.classroom.savedBtn] : [])] : []), ...(this.role === 'teacher' ? [lookBtn] : []), this.memBtn);
     this.followBtn = h('button', { type: 'button', class: 'follow-btn', hidden: '' }, '선생님 화면으로');
     this.followBtn.addEventListener('click', () => {
       this.following = true;
@@ -2687,6 +2697,7 @@ export class BoardScreen {
     if (sid && gasReady()) {
       try {
         await attachFile(sid, name, blob);
+        await this.planSidecar(null, sid);
         this.store.dirtySince = 0;
         this.lastBundleAt = Date.now();
         this.renderChip();
@@ -2700,6 +2711,7 @@ export class BoardScreen {
       await w.write(blob);
       await w.close();
       ok = true;
+      await this.planSidecar(open, '');
     }
     if (canPickFolder() && !EMBEDDED && (await folderName())) ok = (await writeToFolder(name, blob, true)) || ok;
     if (ok) {
@@ -2708,6 +2720,18 @@ export class BoardScreen {
       this.renderChip();
     } else downloadBlob(name, blob);
     return ok;
+  }
+
+  // 12/02: 수업 계획을 쓴 수업이면 녹화 _rec.json 옆에 체크 상태 사본(<녹화 이름>_plan_review.json, phase=lesson_end).
+  // 계획이 없으면 아무것도 안 한다. 실패해도 녹화·판 기록 저장에는 영향 없음
+  private async planSidecar(open: Parameters<PlanPanel['writeSidecar']>[1], sid: string) {
+    const meta = (this.store.meta.get('recording') as { files?: { meta?: string } } | undefined)?.files?.meta || '';
+    if (!this.planPanel?.session() || !meta) return;
+    try {
+      await this.planPanel.writeSidecar(meta, open, sid ? (n, b) => attachFile(sid, n, b) : null);
+    } catch (e) {
+      console.warn('plan sidecar', e);
+    }
   }
 
   private async saveBundleNow() {
@@ -3146,6 +3170,8 @@ export class BoardScreen {
   }
 
   destroy() {
+    this.camOnly?.destroy();
+    this.planPanel?.destroy();
     this.classroom?.destroy();
     window.clearInterval(this.clockTimer);
     window.clearInterval(this.autosaveTimer);
