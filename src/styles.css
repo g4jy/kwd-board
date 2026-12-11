@@ -3508,3 +3508,92 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible, input:focu
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ---------- 12/02 카메라만 보기 (위 줄 단추) ---------- */
+.camonly-btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; min-height: 44px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); }
+.camonly-btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+/* 카메라만 보기: 판은 뒤에서 그대로 돌고(숨김만), 판 도구 줄·목록·확대는 감춘다 → 영상 통화처럼 두 카메라만 */
+.board.cams-big .toolbar, .board.cams-big .rail, .board.cams-big .zoom, .board.cams-big .single-nav { display: none; }
+.board.cams-big .cam-dock.big { bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- 12/02 수업 계획 칸 (선생님 화면만) ---------- */
+.plan-btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; min-height: 44px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
+.plan-btn.on { background: #eef4ff; color: var(--accent); border-color: #c9d8f5; }
+.plan-panel { --plan-w: min(320px, calc(100vw - 20px)); position: fixed; top: calc(64px + env(safe-area-inset-top, 0px)); left: max(10px, env(safe-area-inset-left, 0px)); width: var(--plan-w); max-height: calc(100vh - 64px - 88px); overflow: hidden; display: flex; flex-direction: column; z-index: 9; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 24px rgba(15, 26, 59, .12); font-size: 13px; color: var(--ink); overscroll-behavior: contain; }
+.board.tb-top .plan-panel { top: calc(124px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 124px - 24px); }
+/* 카메라만 보기 중에도 계획 칸이 카메라를 가리지 않게 카메라 칸을 오른쪽으로 민다 */
+.board.plan-open .cam-dock.big { left: calc(max(10px, env(safe-area-inset-left, 0px)) + min(320px, calc(100vw - 20px)) + 12px); }
+.plan-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; }
+/* 머리(제목)·더하기 줄·검토 단추는 늘 보이고 목록만 스크롤 */
+.plan-body > .plan-list { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.plan-x { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; padding: 6px 4px; }
+.plan-meta { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.plan-drop { border: 1.5px dashed var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.plan-drop.over { border-color: var(--accent); background: #f3f6ff; }
+.plan-drop p { margin: 0; }
+.plan-pick, .plan-review-btn, .pr-dl { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.plan-list { display: flex; flex-direction: column; gap: 6px; }
+.plan-group { display: flex; flex-direction: column; gap: 2px; }
+.plan-group-h { display: flex; justify-content: space-between; align-items: center; border: 0; background: var(--bg); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; text-align: left; }
+.plan-group-h[aria-expanded='false'] { opacity: .75; }
+.plan-n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.plan-item { display: grid; grid-template-columns: 26px 1fr auto auto; align-items: center; gap: 2px 4px; padding: 2px 0; border-bottom: 1px solid #f0f2f8; }
+.plan-item[data-status='done'] .plan-text { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(91, 102, 132, .45); }
+.plan-item[data-status='doing'] { background: #fff8d6; border-radius: 8px; }
+.plan-cbw { display: grid; place-items: center; width: 26px; height: 32px; cursor: pointer; }
+.plan-cb { width: 17px; height: 17px; margin: 0; accent-color: var(--ok); cursor: pointer; }
+.plan-text { border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 6px 2px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.plan-doing { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.plan-doing.on { background: #ffe866; border-color: #e6cf3a; color: var(--ink); font-weight: 600; }
+.plan-star { border: 0; background: transparent; color: #b7bed1; width: 30px; height: 30px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.plan-star.on { color: #d99a00; --star-fill: 1; }
+.plan-more { grid-column: 2 / -1; padding: 0 2px 6px; color: var(--muted); font-size: 12px; }
+.plan-more p { margin: 2px 0; white-space: pre-wrap; }
+.plan-add-in { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; }
+.plan-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-unload, .pr-close { font-size: 12px; color: var(--muted); }
+/* 수업 뒤 검토 */
+.plan-review { position: fixed; inset: 0; z-index: 30; background: rgba(15, 26, 59, .38); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.pr-card { background: #fff; border-radius: 16px; width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.pr-card h2 { margin: 0; font-size: 18px; }
+.pr-card h3 { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.pr-liked { margin: 0; padding-left: 18px; color: var(--ink); }
+.pr-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.pr-text { margin: 0; line-height: 1.45; }
+.pr-kind { display: block; font-size: 11.5px; color: var(--muted); }
+.pr-choices, .pr-why { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pr-choice, .pr-chip { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.pr-choice.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.pr-chip { font-size: 12.5px; padding: 4px 10px; }
+.pr-chip.on { background: #fde9e7; border-color: #e7a59d; color: #8c1d16; font-weight: 600; }
+.pr-note { flex: 1 1 140px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 13px; }
+.pr-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+
+/* ---------- 12/02 3단계 실시간 전사 (계획 칸 안, 선생님 화면만) ---------- */
+.live { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; background: #fbfcfe; flex: 0 0 auto; }
+.live-head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.live-toggle { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.live-toggle.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.live-state { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-state[data-state='listening']::before, .live-state[data-state='restarting']::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2a9d63; margin-right: 5px; vertical-align: 1px; }
+.live-state[data-state='backoff'], .live-state[data-state='denied'], .live-state[data-state='unsupported'] { color: #8c1d16; white-space: normal; }
+.live-fold { font-size: 11.5px; color: var(--muted); }
+.live-lines { display: flex; flex-direction: column; gap: 1px; max-height: 66px; overflow: hidden; }
+.live-lines:empty { display: none; }
+.live-line { margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-line:last-child { color: var(--ink); }
+.live-line.live-interim { color: #8a93ad; font-style: italic; }
+.live-foot { display: flex; justify-content: flex-end; }
+.live-dl { font-size: 11.5px; color: var(--muted); }
+.live-notice { border-top: 1px solid var(--line); padding-top: 6px; font-size: 12px; line-height: 1.45; }
+.live-notice p { margin: 0 0 4px; }
+.live-notice-acts { display: flex; gap: 10px; align-items: center; }
+.live-ok { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.live-no { font-size: 12px; color: var(--muted); }
+/* 전사에서 '한 것 같음' (흐리게, 선생님이 눌러야 체크) · 지금 하는 것 같은 항목 (살짝) */
+.plan-item.plan-sugg .plan-text { color: var(--muted); }
+.plan-sugg-line { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; padding: 0 2px 4px; font-size: 11.5px; color: var(--muted); }
+.plan-sugg-yes { border: 1px dashed var(--ok); background: #fff; color: var(--ink); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 11.5px; cursor: pointer; }
+.plan-sugg-no { font-size: 11.5px; color: var(--muted); }
+.plan-item.plan-now { box-shadow: inset 3px 0 0 #9db7ea; background: #f5f8ff; border-radius: 8px; }
