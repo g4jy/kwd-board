@@ -257,6 +257,7 @@ export class PageObjects {
       const bar = h('div', { class: 'obj-bar' }, h('span', { class: 'obj-name' }, o.name || '웹 학습지'), stepEl);
       const frame = h('iframe', { class: 'mat-frame obj-frame', sandbox: 'allow-scripts allow-forms', title: o.name || '자료' }) as HTMLIFrameElement;
       const md = o.mid ? this.ctx.store.matdata.get(`${o.mid}/1`) : undefined;
+      frame.dataset.kwdReady = '0'; // 학습지의 연결 코드가 kwd:hello 를 보내면 '1' (그 전의 펜 탭은 ink.ts 가 적어 둠)
       if (md?.html != null) frame.srcdoc = htmlWithBridge(md.html, true);
       const layer = h('div', { class: 'ws-layer' });
       tools.append(grip);
@@ -297,7 +298,21 @@ export class PageObjects {
         const d = e.data as { type?: string; n?: number; total?: number; key?: string; val?: unknown };
         const t = d.type;
         if (t === 'kwd:event' || t === 'kwd:text') this.ctx.onHtmlEvent(this.pageId, o.mid || '', e.data);
-        else if (t === 'kwd:hello') pushAll();
+        else if (t === 'kwd:hello') {
+          pushAll();
+          // 준비되기 전에 펜으로 누른 탭(3초 안)을 이제 넘긴다 — 단계 맞춤(kwd:goto) 뒤에
+          frame.dataset.kwdReady = '1';
+          const held = frame.dataset.kwdTap;
+          delete frame.dataset.kwdTap;
+          if (held) {
+            try {
+              const tp = JSON.parse(held) as { x: number; y: number; at: number };
+              if (Date.now() - tp.at < 3000) post({ type: 'kwd:tap', x: tp.x, y: tp.y });
+            } catch {
+              /* 무시 */
+            }
+          }
+        }
         else if (t === 'kwd:height') {
           // 스크롤형 자료: 내용 높이만큼 판 위 자리를 늘린다 (선생님만 쓴다 → 학생에게도 같은 크기로 전해짐)
           const hh = Math.round((e.data as { h?: number }).h || 0) + 33 + 1;
