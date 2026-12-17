@@ -45,7 +45,17 @@ export function loadPrefs(role: string): PenPrefs {
   } catch {
     /* ignore */
   }
-  return defaultPrefs(role);
+  const base = defaultPrefs(role);
+  // 저장된 펜이 없을 때만, 좁은 화면의 새 획 기본값 (검은 펜·교정 펜·형광)
+  if (role !== 'student' && typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches) {
+    base.pens = [
+      { color: '#222222', size: 3 },
+      { color: '#d32f2f', size: 3 },
+      { color: '#1565c0', size: 5 },
+    ];
+    base.hl = { color: '#ffd400', size: 14, opacity: 0.22 };
+  }
+  return base;
 }
 
 export function savePrefs(role: string, p: PenPrefs) {

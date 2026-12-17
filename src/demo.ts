@@ -59,14 +59,41 @@ export class DemoScreen {
       b.addEventListener('click', go);
       grid.append(b);
     };
+    const lastDev = (() => {
+      try {
+        return localStorage.getItem('kwd.demoDevice') || '';
+      } catch {
+        return '';
+      }
+    })();
+    const remember = (view: string) => {
+      try {
+        localStorage.setItem('kwd.demoDevice', view);
+      } catch {
+        /* 이번만 */
+      }
+    };
     card('laptop', '선생님 (노트북)', 'KWD 폴더가 연결된 모습. 오늘 수업 → 학생 → 판, 이 학생 패널까지', async () => {
+      remember('laptop');
       await enterDemo();
       location.hash = '#/';
-    }, 'main');
-    card('phone', '학생 · 폰', '학생이 폰으로 볼 때. 옆 작은 선생님 화면에서 쓰면 바로 보여요', () => (location.hash = '#/demo/phone'));
-    card('tablet', '학생 · 태블릿', '학생이 태블릿으로 볼 때 (펜으로 쓰기 허락하면 같이 써요)', () => (location.hash = '#/demo/tablet'));
-    card('pen', '선생님 · 태블릿', '선생님이 태블릿+펜으로 수업할 때 (손가락=이동, 펜=쓰기)', () => (location.hash = '#/demo/pen'));
-    card('split', '나란히 보기', '선생님 화면과 학생 폰을 한 화면에', () => (location.hash = '#/demo/split'));
+    }, 'main' + (lastDev === 'laptop' ? ' last' : ''));
+    card('phone', '학생 · 폰', '학생이 폰으로 볼 때. 옆 작은 선생님 화면에서 쓰면 바로 보여요', () => {
+      remember('phone');
+      location.hash = '#/demo/phone';
+    }, lastDev === 'phone' ? 'last' : '');
+    card('tablet', '학생 · 태블릿', '학생이 태블릿으로 볼 때 (펜으로 쓰기 허락하면 같이 써요)', () => {
+      remember('tablet');
+      location.hash = '#/demo/tablet';
+    }, lastDev === 'tablet' ? 'last' : '');
+    card('pen', '선생님 · 태블릿', '선생님이 태블릿+펜으로 수업할 때 (손가락=이동, 펜=쓰기)', () => {
+      remember('pen');
+      location.hash = '#/demo/pen';
+    }, lastDev === 'pen' ? 'last' : '');
+    card('split', '나란히 보기', '선생님 화면과 학생 폰을 한 화면에', () => {
+      remember('split');
+      location.hash = '#/demo/split';
+    }, lastDev === 'split' ? 'last' : '');
     this.root.append(grid);
     const foot = h('div', { class: 'demo-foot' });
     const reset = h('button', { type: 'button', class: 'linkish' }, '체험 판 처음부터 다시');

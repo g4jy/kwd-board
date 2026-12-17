@@ -177,7 +177,8 @@ export const Blank = Node.create<BlankOptions>({
         const ctx = measureCtx();
         ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
         const w = ctx.measureText(txt || '').width;
-        input.style.width = Math.ceil(w) + 10 + 'px';
+        // 좌우 안쪽 여백 12px + 글꼴에 따른 1~2px. 10px면 실제 글자가 칸보다 넓어 가로 스크롤이 생긴다.
+        input.style.width = Math.ceil(w) + 14 + 'px';
       };
       input.addEventListener('input', () => fit(input.value));
 

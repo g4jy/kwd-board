@@ -13,7 +13,7 @@ import { createPageEditor, insertImageFiles, fileToDataUrl, makeHintPlugin, hint
 import { summarize } from './exportmd';
 import { buildBundle, bundleName, boardMarkdown, canPickFolder, pickFolder, folderName, writeToFolder } from './record';
 import { importPdf, importHtml, htmlWithBridge, joinText } from './importer';
-import { loadPrefs, savePrefs, penSlot, renderSlot, buildPenPopover, type PenPrefs } from './palette';
+import { loadPrefs, savePrefs, penSlot, renderSlot, buildPenPopover, PEN_COLORS, HL_COLORS, type PenPrefs } from './palette';
 import { icon } from './icons';
 import { loadMemory, cacheSet, normalize, headerLines, vocabNote, SAMPLE_MEMORY, type StudentMemory } from './memory';
 import { forgetClassCode, isClassCode, folderForBoard, listStudents, rememberBoardFolder, folderState, reopenFolder, briefFor, loadPack, buildMemory, readPackFile, isDemo, saveToStudentFolder, makeLessonDir, openStudentWriter, readStudentVerify, type StudentPack, type PackFile } from './kwdfolder';
@@ -84,6 +84,8 @@ export class BoardScreen {
   private toolbar!: HTMLElement;
   private rail!: HTMLElement;
   private zoomEl!: HTMLElement;
+  private toolOpts!: HTMLElement;
+  private viewReady = false;
   private chip!: HTMLElement;
   private timerEl!: HTMLElement;
   private timerBtn: HTMLElement | null = null;
@@ -242,6 +244,7 @@ export class BoardScreen {
     });
     this.bubble = h('div', { class: 'bubble', hidden: '' });
     this.toolbar = this.buildToolbar();
+    this.toolOpts = h('div', { class: 'tool-opts', hidden: '' });
     try {
       this.root.classList.toggle('tb-top', this.role !== 'student' && localStorage.getItem('kwd.tbTop') === '1');
     } catch {
@@ -251,7 +254,7 @@ export class BoardScreen {
     this.zoomEl = this.buildZoom();
     this.singleNav = this.buildSingleNav();
 
-    this.root.append(this.stage, topLeft, topRight, this.rail, this.zoomEl, this.singleNav, this.followBtn, this.bubble, this.toolbar);
+    this.root.append(this.stage, topLeft, topRight, this.rail, this.zoomEl, this.singleNav, this.followBtn, this.bubble, this.toolOpts, this.toolbar);
     this.chip.addEventListener('click', () => this.openLinks());
 
     this.bindViewport();
@@ -351,6 +354,7 @@ export class BoardScreen {
       const first = this.editors.get(this.order[0]);
       const busy = this.store.objList(this.order[0]).length > 0 || isDemo();
       if (!busy) window.setTimeout(() => first?.commands.focus('end'), 60);
+      this.maybeHint();
     }
     this.store.log({ kind: 'presence', data: { op: 'join', ua: navigator.userAgent.slice(0, 80) } });
   }
@@ -893,10 +897,68 @@ export class BoardScreen {
   }
 
   // ================= 뷰포트 =================
+  private narrowBoard(): boolean {
+    return (this.vp.size()[0] || window.innerWidth) < 800;
+  }
+
+  /** 글 칸 너비를 화면 너비에 맞춘 배율. 넓은 화면은 100%를 넘기지 않는다. */
+  private fitWidthScale(): number {
+    const w = this.vp.size()[0] || window.innerWidth;
+    const pad = w > 900 ? 140 : 16;
+    const raw = (w - pad) / TEXT_W;
+    const cap = w < 800 ? 1.6 : 1;
+    return Math.min(cap, Math.max(this.vp.min, raw));
+  }
+
+  private savedView(): { x: number; y: number; s: number } | null {
+    try {
+      const all = JSON.parse(localStorage.getItem('kwd.boardView') || '{}') as Record<string, { x: number; y: number; s: number }>;
+      const v = all[this.store.id];
+      if (v && typeof v.s === 'number' && v.s > 0) return v;
+    } catch {
+      /* 이 기기에 기억된 보기가 없으면 폭 맞춤 */
+    }
+    return null;
+  }
+
+  private rememberView() {
+    if (!this.viewReady) return;
+    try {
+      const all = JSON.parse(localStorage.getItem('kwd.boardView') || '{}') as Record<string, { x: number; y: number; s: number }>;
+      const { x, y, s } = this.vp.view;
+      all[this.store.id] = { x, y, s };
+      localStorage.setItem('kwd.boardView', JSON.stringify(all));
+    } catch {
+      /* 이번만 */
+    }
+  }
+
+  private motionOn(): boolean {
+    return typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** 자동 맞춤·100% 복귀만 180ms. 핀치·펜 중에는 부르지 않는다. */
+  private animateTransform(on: boolean) {
+    if (!on || !this.motionOn()) {
+      this.world.style.transition = '';
+      return;
+    }
+    this.world.style.transition = 'transform var(--dur-swap) var(--ease-out)';
+    window.setTimeout(() => {
+      this.world.style.transition = '';
+    }, 200);
+  }
+
   private initialView() {
     const [w] = this.vp.size();
-    const s = Math.min(1, (w - (w > 900 ? 140 : 16)) / TEXT_W);
-    this.vp.set({ s, x: (w - TEXT_W * s) / 2, y: w < 700 ? 64 : 70 });
+    if (w < 40) {
+      requestAnimationFrame(() => this.initialView());
+      return;
+    }
+    const saved = this.savedView();
+    if (saved) this.vp.set(saved);
+    else this.fitWidth(false);
+    this.viewReady = true;
   }
 
   private buildZoom(): HTMLElement {
@@ -918,23 +980,40 @@ export class BoardScreen {
       this.vp.zoomAt(cx, cy, 1.2);
       this.userMovedView();
     });
-    pct.title = '전체 보기 (판 위의 것 모두)';
-    pct.addEventListener('click', () => {
+    pct.title = '폭 맞춤';
+    pct.setAttribute('aria-label', '폭 맞춤');
+    const fitOr100 = () => {
       this.userMovedView();
-      const [x0, y0, x1, y1] = this.bounds;
-      this.fitRect(x0, y0, x1, y1, 30, 1);
-    });
+      const target = this.fitWidthScale();
+      const atFit = Math.abs(this.vp.view.s - target) < 0.03;
+      if (atFit && this.vp.view.s < 0.98) this.zoom100(true);
+      else this.fitWidth(true);
+      this.rememberView();
+    };
+    pct.addEventListener('click', fitOr100);
+    minus.addEventListener('click', () => this.rememberView());
+    plus.addEventListener('click', () => this.rememberView());
     box.append(minus, pct, plus);
-    this.vp.onChange((v) => (pct.textContent = Math.round(v.s * 100) + '%'));
+    this.vp.onChange((v) => {
+      pct.textContent = Math.round(v.s * 100) + '%';
+      const atFit = Math.abs(v.s - this.fitWidthScale()) < 0.03;
+      pct.title = atFit && v.s < 0.98 ? '폭 맞춤됨 · 누르면 100%' : '폭 맞춤';
+    });
     return box;
   }
 
-
-  fitWidth() {
+  fitWidth(animate = false) {
     const [W] = this.vp.size();
-    const s = Math.min(1.6, (W - (W > 900 ? 120 : 16)) / TEXT_W);
-    const [, cy] = this.vp.toWorld(0, this.stage.getBoundingClientRect().top + 80);
-    this.vp.set({ s, y: 80 - cy * s });
+    const s = this.fitWidthScale();
+    const y0 = W < 700 ? 64 : 70;
+    this.animateTransform(animate);
+    this.vp.set({ s, x: (W - TEXT_W * s) / 2, y: y0 });
+  }
+
+  private zoom100(animate = false) {
+    const [W] = this.vp.size();
+    this.animateTransform(animate);
+    this.vp.set({ s: 1, x: (W - TEXT_W) / 2, y: W < 700 ? 64 : 70 });
   }
 
   private buildSingleNav(): HTMLElement {
@@ -973,9 +1052,11 @@ export class BoardScreen {
       (e) => {
         if ((e.target as HTMLElement).closest?.('.mat-frame')) return;
         e.preventDefault();
+        this.world.style.transition = '';
         if (e.ctrlKey || e.metaKey) this.vp.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
         else this.vp.panBy(-e.deltaX, -e.deltaY);
         this.userMovedView();
+        this.rememberView();
       },
       { passive: false },
     );
@@ -1030,6 +1111,7 @@ export class BoardScreen {
           const [a, b] = Array.from(touches.values());
           const d = Math.hypot(a.x - b.x, a.y - b.y);
           const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+          this.world.style.transition = '';
           this.vp.zoomAt(pinch.cx, pinch.cy, d / (pinch.d || 1));
           this.vp.panBy(cx - pinch.cx, cy - pinch.cy);
           pinch = { d, cx, cy };
@@ -1057,6 +1139,7 @@ export class BoardScreen {
         const dx = e.clientX - pan.sx;
         if (Math.abs(dx) > 60) this.step(dx < 0 ? 1 : -1);
       }
+      if (pinch || (pan && pan.moved)) this.rememberView();
       touches.delete(e.pointerId);
       if (touches.size < 2) pinch = null;
       if (touches.size === 0) pan = null;
@@ -1486,7 +1569,92 @@ export class BoardScreen {
       if ((e.target as HTMLElement).closest('button')) e.preventDefault();
     });
     if (this.role === 'student') bar.hidden = true;
+    try {
+      const coarse = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      if (coarse) {
+        bar.querySelectorAll<HTMLElement>('[title]').forEach((el) => {
+          const tip = el.getAttribute('title') || '';
+          el.setAttribute('data-tip', tip);
+          if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', tip);
+          el.removeAttribute('title');
+        });
+        let hold = 0;
+        const clear = () => {
+          window.clearTimeout(hold);
+          hold = 0;
+        };
+        bar.addEventListener('pointerdown', (e) => {
+          const b = (e.target as HTMLElement).closest('button');
+          const tip = b?.getAttribute('data-tip') || b?.getAttribute('aria-label') || '';
+          if (!tip) return;
+          clear();
+          hold = window.setTimeout(() => toast(tip), 450);
+        });
+        bar.addEventListener('pointerup', clear);
+        bar.addEventListener('pointercancel', clear);
+        bar.addEventListener('pointermove', clear);
+      }
+    } catch {
+      /* 설명은 마우스를 올리면 */
+    }
     return bar;
+  }
+
+  private renderToolOpts() {
+    if (!this.toolOpts) return;
+    const t = this.tool;
+    const show = t === 'pen' || t === 'hl' || t === 'eraser';
+    this.toolOpts.hidden = !show;
+    this.toolOpts.replaceChildren();
+    if (!show) return;
+    const tap = (label: string, on: boolean, fn: () => void, bg?: string) => {
+      const b = h('button', { type: 'button', class: 'opt' + (on ? ' on' : ''), 'aria-label': label, 'aria-pressed': String(on) }, bg ? '' : label);
+      if (bg) b.style.background = bg;
+      b.addEventListener('click', () => {
+        fn();
+        this.renderToolOpts();
+      });
+      this.toolOpts.append(b);
+    };
+    if (t === 'eraser') {
+      this.toolOpts.append(h('span', { class: 'opt-k' }, this.prefs.eraserMode === 'part' ? '부분 지우개' : '획 지우개'));
+      for (const s of [10, 18, 32]) tap(`${s}`, this.prefs.eraser === s, () => {
+        this.prefs.eraser = s;
+        savePrefs(this.role, this.prefs);
+        this.applyPenStyle();
+      });
+      const part = this.prefs.eraserMode === 'part';
+      tap(part ? '부분' : '획', true, () => {
+        this.prefs.eraserMode = part ? 'stroke' : 'part';
+        savePrefs(this.role, this.prefs);
+        this.applyPenStyle();
+        const eb = this.toolbar.querySelector('[data-tool="eraser"] .ic');
+        if (eb) eb.replaceWith(icon(this.prefs.eraserMode === 'part' ? 'eraserPart' : 'eraser'));
+      });
+      return;
+    }
+    const preset = t === 'hl' ? this.prefs.hl : this.prefs.pens[this.prefs.active];
+    const colors = (t === 'hl' ? HL_COLORS : PEN_COLORS).slice(0, 6);
+    for (const c of colors) {
+      tap(c, preset.color.toLowerCase() === c.toLowerCase(), () => {
+        const next = { ...preset, color: c };
+        if (t === 'hl') this.prefs.hl = next;
+        else this.prefs.pens[this.prefs.active] = next;
+        savePrefs(this.role, this.prefs);
+        renderSlot(this.slots[t === 'hl' ? 3 : this.prefs.active], next, t === 'hl');
+        this.applyPenStyle();
+      }, c);
+    }
+    for (const s of t === 'hl' ? [12, 16, 18] : [2, 3, 5]) {
+      tap(String(s), preset.size === s, () => {
+        const next = { ...preset, size: s, ...(t === 'hl' ? { opacity: preset.opacity ?? 0.28 } : {}) };
+        if (t === 'hl') this.prefs.hl = next;
+        else this.prefs.pens[this.prefs.active] = next;
+        savePrefs(this.role, this.prefs);
+        renderSlot(this.slots[t === 'hl' ? 3 : this.prefs.active], next, t === 'hl');
+        this.applyPenStyle();
+      });
+    }
   }
 
   private pickSlot(i: number, anchor: HTMLElement) {
@@ -1587,6 +1755,7 @@ export class BoardScreen {
       (document.activeElement as HTMLElement | null)?.blur?.();
       this.hideBubble();
     }
+    this.renderToolOpts();
   }
 
   private bindKeys() {
@@ -2307,18 +2476,51 @@ export class BoardScreen {
     window.setTimeout(() => first.commands.focus('end'), 30);
   }
 
+  private maybeHint() {
+    if (this.role !== 'teacher' || isDemo()) return;
+    try {
+      if (localStorage.getItem('kwd.boardHint') === '1') return;
+    } catch {
+      return;
+    }
+    const page = this.order[0];
+    if (!page) return;
+    if (this.store.objList(page).length > 0) return;
+    const text = this.editors.get(page)?.getText().trim() || '';
+    if (text) return;
+    const hint = h('p', { class: 'board-hint' }, '빈 판이에요. 아래 펜으로 쓰거나, 글을 눌러 타자하세요.');
+    const ok = h('button', { type: 'button', class: 'home-btn' }, '알겠어요');
+    ok.addEventListener('click', () => {
+      hint.remove();
+      try {
+        localStorage.setItem('kwd.boardHint', '1');
+      } catch {
+        /* 이번만 */
+      }
+    });
+    hint.append(ok);
+    this.root.append(hint);
+  }
+
   private toggleMemPanel() {
     if (this.memPanel) {
-      this.memPanel.remove();
+      const p = this.memPanel;
       this.memPanel = null;
       this.memBtn.classList.remove('on');
+      const narrow = window.innerWidth < 800 && p.classList.contains('sheet-ready') && this.motionOn();
+      if (narrow) {
+        p.classList.add('sheet-out');
+        window.setTimeout(() => p.remove(), 220);
+      } else p.remove();
       this.vp.set({});
       return;
     }
     this.memPanel = h('aside', { class: 'mem-panel', 'aria-label': '이 학생' });
+    this.memPanel.dataset.sheet = 'half';
     this.root.append(this.memPanel);
     this.memBtn.classList.add('on');
     this.renderMemPanel();
+    requestAnimationFrame(() => this.memPanel?.classList.add('sheet-ready'));
     this.vp.set({});
   }
 
@@ -2464,8 +2666,11 @@ export class BoardScreen {
       this.clearSelection();
       this.layout();
       this.gotoItem('note');
-      const [x0, y0, x1, y1] = this.bounds;
-      this.fitRect(x0, y0 - 80, x1, y1, 30, 1);
+      if (this.narrowBoard()) this.fitWidth(false);
+      else {
+        const [x0, y0, x1, y1] = this.bounds;
+        this.fitRect(x0, y0 - 80, x1, y1, 30, 1);
+      }
       toast('체험 판을 깔았어요 · 오른쪽 목록으로 하나씩 가 보세요', 3500);
       this.store.doc.transact(() => this.store.meta.set('demoReady', Date.now()), 'meta');
     } catch (e) {

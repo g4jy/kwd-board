@@ -218,7 +218,8 @@ export class Classroom {
       msgEn.textContent = en;
     };
     const boardOnly = h('button', { type: 'button', class: 'linkish join-board' }, '판만 볼게요 · Just the board');
-    const card = h('div', { class: 'join-card' }, h('h2', {}, '한국어 수업'), h('p', { class: 'join-en join-title-en' }, 'Korean lesson'), h('div', { class: 'join-pv' }, pv), meter, msg, msgEn, go, noCam, boardOnly, h('p', { class: 'join-note' }, '이 수업은 복습 자료를 위해 녹화돼요. 녹화에는 판과 목소리만 들어가고 내 얼굴은 들어가지 않아요. 들어가기를 누르면 동의한 것으로 봐요.'), h('p', { class: 'join-en' }, 'This lesson is recorded for review. The recording has the board and voices only, not your face. Pressing Join means you agree.'));
+    const greet = h('div', { class: 'join-teacher' }, h('span', { class: 'join-av', 'aria-hidden': 'true' }, '동'), h('p', {}, '동재 선생님 수업에 들어가요'));
+    const card = h('div', { class: 'join-card' }, h('h2', {}, '한국어 수업'), h('p', { class: 'join-en join-title-en' }, 'Korean lesson'), greet, h('div', { class: 'join-pv' }, pv), meter, msg, msgEn, go, noCam, boardOnly, h('p', { class: 'join-note' }, '이 수업은 복습 자료를 위해 녹화돼요. 녹화에는 판과 목소리만 들어가고 내 얼굴은 들어가지 않아요. 들어가기를 누르면 동의한 것으로 봐요.'), h('p', { class: 'join-en' }, 'This lesson is recorded for review. The recording has the board and voices only, not your face. Pressing Join means you agree.'));
     this.join = h('div', { class: 'join' }, card);
     this.host.root.append(this.join);
     // T136ak: 선생님이 끊은 링크면 입장 화면에서 바로 알린다 (뒤 칩만으로는 안 보임)
