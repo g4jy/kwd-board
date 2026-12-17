@@ -115,7 +115,10 @@ export async function importHtml(store: BoardStore, html: string, name: string, 
 // HTML 자료 안에서 돌아가는 작은 연결 코드: 자료가 따로 아무것도 안 해도 클릭·입력이 기록된다.
 // + 자료 위에서 Ctrl·핀치 확대, 더 내려갈 데가 없을 때의 휠은 판으로 넘긴다 (판 확대·이동)
 // + 어두운 자료에서도 보이는 커서
-export const HTML_BRIDGE = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"><style>body,body *:not(svg):not(svg *){font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif!important}html,body{cursor:${CURSOR_ARROW.replace(/"/g, "'")}}a,button,[onclick],[role=button],label,select,summary,input[type=button],input[type=submit],input[type=checkbox],input[type=radio]{cursor:pointer}</style><script>(function(){
+// 순서: 연결 코드(script)가 맨 앞. 글꼴 CSS 는 맨 뒤에 그리기·스크립트를 막지 않게(media=print → 받은 뒤 all) 둔다.
+//  전: 글꼴 CSS 가 앞에 있어 받는(또는 실패하는) 동안 연결 코드가 돌지 않았다 → 그 사이 판이 넘긴 탭(kwd:tap)·단계(kwd:goto)를 자료가 못 받음.
+//  판 쪽 index.html 이 같은 CSS 를 먼저 받아 둘 때는 드러나지 않았고, 그 줄을 빼자 자료마다 약 150~200ms 가 걸렸다(T083c 펜 탭이 버려짐).
+export const HTML_BRIDGE = `<script>(function(){
 function send(type,payload){try{parent.postMessage(Object.assign({type:type},payload),'*')}catch(e){}}
 var gotoCb=null,stateCb=null,pending={},pendingGoto=null;
 window.kwd={event:function(name,value,score){send('kwd:event',{name:name,value:value,score:score})},text:function(t){send('kwd:text',{text:t})},
@@ -135,7 +138,7 @@ document.addEventListener('wheel',function(e){var ctrl=e.ctrlKey||e.metaKey;if(c
 var rw=innerWidth,rh=innerHeight;function resized(){if(innerWidth!==rw||innerHeight!==rh){rw=innerWidth;rh=innerHeight;window.dispatchEvent(new Event('resize'))}}
 try{new ResizeObserver(resized).observe(document.documentElement)}catch(e){}
 window.addEventListener('load',function(){window.dispatchEvent(new Event('resize'));send('kwd:text',{text:(document.body.innerText||'').slice(0,4000)})});
-})();<\/script>`;
+})();<\/script><style>body,body *:not(svg):not(svg *){font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif!important}html,body{cursor:${CURSOR_ARROW.replace(/"/g, "'")}}a,button,[onclick],[role=button],label,select,summary,input[type=button],input[type=submit],input[type=checkbox],input[type=radio]{cursor:pointer}</style><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">`;
 
 // T083b: 스크롤형 자료를 판 위에 전체 높이로 펼친다 — 안쪽 스크롤을 없애고 내용 높이를 판에 알린다(kwd:height).
 // 펜 자국이 내용과 같은 좌표에 붙고(판을 옮겨도 같이 움직임), 학생도 같은 위치를 본다.

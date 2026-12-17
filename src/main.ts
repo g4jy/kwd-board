@@ -72,7 +72,9 @@ function demoBadge(on: boolean) {
     return;
   }
   if (el) return;
-  el = h('div', { class: 'demo-badge' }, h('span', {}, '체험 중 (가짜 학생·폴더)'));
+  el = h('div', { class: 'demo-badge' });
+  const menu = h('button', { type: 'button', class: 'demo-menu', 'aria-expanded': 'false', 'aria-label': '체험 메뉴' }, '체험');
+  const body = h('div', { class: 'demo-badge-body' }, h('span', {}, '체험 중 (가짜 학생·폴더)'));
   const back = h('a', { href: '#/demo' }, '체험 고르기');
   const quit = h('button', { type: 'button' }, '끝내기');
   quit.addEventListener('click', () => {
@@ -80,7 +82,12 @@ function demoBadge(on: boolean) {
     location.hash = '#/';
     route();
   });
-  el.append(back, quit);
+  menu.addEventListener('click', () => {
+    const open = el.classList.toggle('open');
+    menu.setAttribute('aria-expanded', String(open));
+  });
+  body.append(back, quit);
+  el.append(menu, body);
   document.body.append(el);
 }
 

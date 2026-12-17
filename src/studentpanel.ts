@@ -69,9 +69,25 @@ export function renderStudentPanel(root: HTMLElement, pack: StudentPack, mem: St
   root.innerHTML = '';
   const b = pack.brief;
   const sub = [b ? `오늘 ${b.time}` : '', b?.next_lesson ? `#${b.next_lesson}` : pack.lessons[0] ? `지난 #${pack.lessons[0].n}` : '', b?.level_hint || ''].filter(Boolean).join(' · ');
-  const close = h('button', { type: 'button', class: 'mp-close', title: '닫기' }, '×');
+  const close = h('button', { type: 'button', class: 'mp-close', title: '닫기', 'aria-label': '닫기' }, '×');
   close.addEventListener('click', () => act.close());
-  root.append(h('div', { class: 'mp-head' }, h('strong', {}, pack.name), h('span', { class: 'mp-sub' }, sub), close));
+  if (!root.dataset.sheet) root.dataset.sheet = 'half';
+  const snaps = h('div', { class: 'mp-snaps', role: 'group', 'aria-label': '패널 높이' });
+  for (const [id, label] of [['peek', '25%'], ['half', '50%'], ['full', '85%']] as const) {
+    const on = root.dataset.sheet === id;
+    const b = h('button', { type: 'button', class: 'mp-snap' + (on ? ' on' : ''), 'data-snap': id, 'aria-pressed': String(on) }, label);
+    b.addEventListener('click', () => {
+      root.dataset.sheet = id;
+      root.classList.add('sheet-ready');
+      snaps.querySelectorAll<HTMLElement>('.mp-snap').forEach((el) => {
+        const hit = el.dataset.snap === id;
+        el.classList.toggle('on', hit);
+        el.setAttribute('aria-pressed', String(hit));
+      });
+    });
+    snaps.append(b);
+  }
+  root.append(h('div', { class: 'mp-head' }, h('strong', { class: 'mp-name' }, pack.name), h('span', { class: 'mp-sub' }, sub), snaps, close));
 
   const has: Record<PanelTab, boolean> = {
     today: !!(b || pack.packet || pack.trialPrep || pack.lessons.length),
@@ -615,8 +631,25 @@ function itemRow(it: HwItem, act: PanelActions, where = ''): HTMLElement {
 type Sec = (title: string, ...kids: Node[]) => HTMLElement;
 type Row = (main: string, subText?: string, line?: string) => HTMLElement;
 let splitEdit = false;
+function lessonScan(b: StudentPack['brief']): HTMLElement | null {
+  if (!b || !(b.last_core || b.next_focus || b.prep?.summary?.length || b.prep?.plan?.length)) return null;
+  const corr = b.last_core?.corrections?.[0] || '';
+  const goal = (b.next_focus || b.prep?.summary?.[0] || '').replace(/`|\*\*/g, '');
+  const ask = (b.rapport || []).map((r) => r.follow_up || r.text).find(Boolean) || '';
+  return h(
+    'div',
+    { class: 'brief-scan' },
+    h('p', {}, `01 지난 수업${b.last_lesson ? ' #' + b.last_lesson : ''}${corr ? ' · ' + corr : ''}`),
+    h('p', {}, `02 오늘 목표${goal ? ' · ' + goal : ''}`),
+    h('p', {}, `03 확인할 것${ask ? ' · ' + ask : ''}`),
+    h('p', {}, '04 오늘 50분'),
+  );
+}
+
 function renderToday(body: HTMLElement, pack: StudentPack, mem: StudentMemory | null, act: PanelActions, section: Sec, row: Row) {
   const b = pack.brief;
+  const scan = lessonScan(b);
+  if (scan) body.append(scan);
   const pk = pack.packet;
   const rm = pk?.roadmap;
   if (rm?.why_now) body.append(h('p', { class: 'mp-why' }, rm.why_now));

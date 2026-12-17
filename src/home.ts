@@ -138,7 +138,7 @@ export class HomeScreen {
         b.addEventListener('click', async () => ((await reopenFolder()) ? void this.render() : toast('폴더를 열지 못했어요. 설정에서 다시 골라 주세요.')));
         row.append(b);
       }
-      const more = h('button', { type: 'button' }, '설정 열기');
+      const more = h('button', { type: 'button', class: 'home-btn' }, '설정 열기');
       more.addEventListener('click', () => {
         set.hidden = false;
         gear.classList.add('on');
@@ -169,6 +169,9 @@ export class HomeScreen {
       const hub = hubs?.find((c) => (!!info?.st && c.student_id === info.st) || (!!info?.sno && c.sno === info.sno) || (!!c.name && norm(c.name) === norm(l.name)));
       return { l, info, hub, sid: (/\(([^)]+)\)/.exec(l.folder) || [])[1] || '', checks: this.checksOf(l) };
     });
+    const start = h('div', { class: 'home-startbar' });
+    this.renderManual(start);
+    main.append(start);
     const sec = h('section', { class: 'th-list' });
     if (!rows.length) sec.append(h('div', { class: 'th-empty' }, h('p', { class: 'th-empty-t' }, brief ? '오늘은 잡힌 수업이 없어요.' : '오늘 아침 브리핑이 아직 없어요. 아래 ‘학생 전체’에서 학생을 고르세요.')));
     const now = nowMin();
@@ -191,6 +194,9 @@ export class HomeScreen {
     if (roster && roster.students.length) det.append(this.rosterGrid(roster, students));
     else det.append(this.studentList(students));
     main.append(det);
+    const past = h('section', { class: 'th-past-sec' }, h('h2', {}, '지난 수업'));
+    this.renderBoards(past);
+    main.append(past);
   }
 
   // 확인할 것: 내가 한 약속 중 안 끝난 것 · 학생에게 물어볼 것 · 학생이 헷갈린 말
@@ -242,6 +248,13 @@ export class HomeScreen {
       card.hidden = !open;
       row.setAttribute('aria-expanded', String(open));
       this.openCard = open ? card : null;
+      let bar = this.root.querySelector('.now-student') as HTMLElement | null;
+      if (!bar) {
+        bar = h('div', { class: 'now-student', hidden: '' });
+        this.root.querySelector('.th-head')?.insertAdjacentElement('afterend', bar);
+      }
+      bar.hidden = !open;
+      bar.textContent = open ? `지금 수업 · ${l.name}` : '';
       if (open) void this.fillCard(card, r);
       else this.stopPeek();
     };
@@ -255,49 +268,55 @@ export class HomeScreen {
   private async fillCard(card: HTMLElement, r: Row) {
     const { l, info } = r;
     card.innerHTML = '';
-    const col = (title: string) => {
-      const c = h('div', { class: 'th-col' }, h('h3', {}, title));
-      card.append(c);
+    const scan = h('div', { class: 'th-scan' });
+    card.append(scan);
+    const sec = (n: string, title: string) => {
+      const c = h('section', { class: 'th-col brief-sec' }, h('h3', {}, `${n} ${title}`));
+      scan.append(c);
       return c;
     };
     const line = (c: HTMLElement, label: string, text: string, cls = '') => {
       if (!text) return;
-      c.append(h('p', { class: 'th-line ' + cls }, h('b', {}, label), text));
+      c.append(h('p', { class: 'th-line ' + cls }, h('b', {}, label), ' ', text));
     };
     const link = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
-    // 전
-    const pre = col('수업 전');
     const core = l.last_core;
-    const last = [core?.overview, ...(core?.taught?.length ? ['배운 것: ' + core.taught.slice(0, 5).join(', ')] : []), ...(core?.corrections?.length ? ['고친 것: ' + core.corrections.slice(0, 2).join(', ')] : [])].filter((x): x is string => !!x).slice(0, 3);
+    const pre = sec('01', '지난 수업');
     pre.append(h('p', { class: 'th-k' }, `지난 수업${l.last_lesson ? ' #' + l.last_lesson : ''}${l.last_date ? ' · ' + l.last_date.slice(5).replace('-', '/') : ''}`));
+    const last = [core?.overview, ...(core?.taught?.length ? ['배운 것: ' + core.taught.slice(0, 5).join(', ')] : []), ...(core?.corrections?.length ? ['고친 것: ' + core.corrections.slice(0, 3).join(' · ')] : [])].filter((x): x is string => !!x);
     if (last.length) for (const t of last) pre.append(h('p', { class: 'th-li' }, t));
     else pre.append(h('p', { class: 'empty' }, '지난 수업 기록이 아직 없어요.'));
+    const goal = sec('02', '오늘 목표');
     const plan = (l.prep?.summary || []).map((x) => x.replace(/`|\*\*/g, ''));
-    pre.append(h('p', { class: 'th-k' }, '오늘 수업안'));
-    if (plan.length) for (const t of plan.slice(0, 3)) pre.append(h('p', { class: 'th-li' }, t));
-    else if (l.next_focus) pre.append(h('p', { class: 'th-li' }, l.next_focus));
-    else pre.append(h('p', { class: 'empty' }, '오늘 수업안이 아직 없어요.'));
+    if (l.next_focus) goal.append(h('p', { class: 'th-li' }, l.next_focus));
+    if (plan.length) for (const t of plan) goal.append(h('p', { class: 'th-li' }, t));
+    else if (!l.next_focus) goal.append(h('p', { class: 'empty' }, '오늘 목표가 아직 없어요.'));
+    const words = (l.warmup_recent || []).map((w) => w.kr).filter(Boolean);
+    if (words.length) line(goal, '목표 단어', words.slice(0, 8).join(', '));
+    if (core?.patterns?.length) line(goal, '목표 문형', core.patterns.join(' · '));
     const planLinks = Object.values(l.prep?.files || {}).filter((f) => !!f?.link);
     if (planLinks.length) {
       const a = h('p', { class: 'th-links' });
       for (const f of planLinks.slice(0, 3)) a.append(link(f.link as string, f.name || '수업안'));
-      pre.append(a);
+      goal.append(a);
     }
-    line(pre, '피할 주제', list(info?.avoid_topics).join(', '), 'warn');
-    line(pre, '알아 둘 것', [...list(info?.know), ...list(info?.memo).slice(-2)].slice(0, 3).join(' · '));
-    if (r.checks.length) {
-      pre.append(h('p', { class: 'th-k' }, `확인할 것 ${r.checks.length}`));
-      for (const c of r.checks) pre.append(h('p', { class: 'th-li' }, c));
-    }
-    // 중
-    const mid = col('수업 중');
-    const go = h('button', { type: 'button', class: 'primary big' }, '판 열기');
+    line(goal, '피할 주제', list(info?.avoid_topics).join(', '), 'warn');
+    line(goal, '알아 둘 것', [...list(info?.know), ...list(info?.memo).slice(-2)].slice(0, 3).join(' · '));
+    const check = sec('03', '수업 중 확인할 것');
+    if (r.checks.length) for (const c of r.checks) check.append(h('p', { class: 'th-li' }, c));
+    else check.append(h('p', { class: 'empty' }, '따로 적어 둔 확인은 없어요.'));
+    const planSec = sec('04', '50분 계획');
+    const parts = l.prep?.plan || [];
+    if (parts.length) for (const p of parts) planSec.append(h('p', { class: 'th-li' }, `${p.part} ${p.min}분${p.what ? ' · ' + p.what : ''}`));
+    else planSec.append(h('p', { class: 'empty' }, '분 배분은 판을 연 뒤 이 학생 패널에서 봐요.'));
+    const mid = h('div', { class: 'th-col brief-open' });
+    const go = h('button', { type: 'button', class: 'primary big home-start' }, '수업판 열기');
     go.addEventListener('click', () => void this.openStudent(l.folder, r.sid));
     const dot = h('p', { class: 'th-presence' }, h('i', { class: 'dot off' }), h('span', {}, '학생 접속 확인 중…'));
     const rec = h('p', { class: 'th-line' }, h('b', {}, '녹화'), h('span', {}, '확인 중…'));
     mid.append(go, dot, rec);
-    // 후
-    const post = col('수업 후');
+    scan.append(mid);
+    const post = sec('이후', '수업 뒤');
     const hw = r.hub?.today?.state ? HW_LABEL[r.hub.today.state] : undefined;
     if (hw) line(post, '과제', hw[0] + (r.hub?.today?.est ? ` · 예상 ${r.hub.today.est}분` : ''), hw[1] === 'bad' ? 'warn' : '');
     else line(post, '과제', l.promises?.submissions || '과제 상태는 숙제 연결이 있어야 나와요', 'mute');
@@ -604,7 +623,7 @@ export class HomeScreen {
     const srv = getServerUrl();
     // 연결
     const c = part('연결');
-    c.append(h('p', { class: 'th-line' }, gasReady() ? '구글 드라이브: ' + (connected ? '연결됨' : '연결 안 됨') : '구글 드라이브: 이 기기엔 열쇠가 없어요 (선생님 링크를 한 번 열면 저절로 연결돼요)'));
+    c.append(h('p', { class: 'th-line' }, gasReady() ? '구글 드라이브: ' + (connected ? '연결됨' : '연결 안 됨') : '구글 드라이브: 아직 연결 안 됨. 선생님 링크를 한 번 열면 이 기기에 연결돼요.'));
     const srvBtn = h('button', { type: 'button', class: 'linkish' }, srv ? '여러 기기 연결됨 · 바꾸기' : '이 기기에만 저장 중 · 여러 기기 연결');
     const srvForm = h('form', { class: 'open-code', hidden: '' });
     const srvInput = h('input', { type: 'url', placeholder: 'wss://… (비우면 이 기기에서만)', value: srv, 'aria-label': '서버 주소' }) as HTMLInputElement;
@@ -642,7 +661,7 @@ export class HomeScreen {
   }
 
   private renderAdvanced(box: HTMLElement, folderName: string) {
-    const b = h('button', { type: 'button' }, folderName && !isDemo() ? `KWD 폴더: ${folderName} · 바꾸기` : '폴더 연결하기');
+    const b = h('button', { type: 'button', class: 'home-btn' }, folderName && !isDemo() ? `수업 폴더: ${folderName} · 바꾸기` : '폴더 연결하기');
     const msg = h('p', { class: 'home-warn', hidden: '' });
     const show = (r: { ok: boolean; name?: string; message?: string }) => {
       if (r.ok) {
@@ -670,7 +689,7 @@ export class HomeScreen {
   private renderManual(box: HTMLElement) {
     const form = h('form', { class: 'open-code' });
     const input = h('input', { type: 'text', inputmode: 'numeric', placeholder: '학생 번호', 'aria-label': '학생 번호', autocomplete: 'off' }) as HTMLInputElement;
-    form.append(input, h('button', { type: 'submit' }, '새 수업'));
+    form.append(input, h('button', { type: 'submit', class: 'home-start' }, '새 수업'));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const student = input.value.trim();

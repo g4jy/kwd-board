@@ -290,7 +290,10 @@ export class InkLayer {
     if (!frame?.contentWindow) return false;
     const r = frame.getBoundingClientRect();
     const k = r.width / (frame.offsetWidth || r.width || 1);
-    frame.contentWindow.postMessage({ type: 'kwd:tap', x: (p0[0] - r.left) / k, y: (p0[1] - r.top) / k }, '*');
+    const tap = { type: 'kwd:tap', x: (p0[0] - r.left) / k, y: (p0[1] - r.top) / k };
+    // 학습지가 아직 연결 코드를 돌리기 전(kwd:hello 전)이면 넘긴 탭이 버려진다 → 적어 두고, hello 가 오면 objects.ts 가 넘긴다
+    if (frame.dataset.kwdReady === '0') frame.dataset.kwdTap = JSON.stringify({ x: tap.x, y: tap.y, at: Date.now() });
+    else frame.contentWindow.postMessage(tap, '*');
     return true;
   }
   private screenPts: Array<[number, number]> = [];
